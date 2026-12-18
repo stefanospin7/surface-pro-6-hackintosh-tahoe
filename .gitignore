@@ -1,0 +1,15 @@
+.DS_Store
+._*
+*.log
+opencore-*.txt
+panic-*.txt
+SysReport/
+*.zip
+*.dmg
+*.key
+*.pem
+*.p12
+.env*
+*.local.plist
+private/
+Source/App/*.app/

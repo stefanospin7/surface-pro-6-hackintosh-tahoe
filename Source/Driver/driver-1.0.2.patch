@@ -1,0 +1,311 @@
+diff --git a/Contents/MacOS/MarvellW8897Controller.cpp b/Contents/MacOS/MarvellW8897Controller.cpp
+index 438735b..7f59bff 100644
+--- a/Contents/MacOS/MarvellW8897Controller.cpp
++++ b/Contents/MacOS/MarvellW8897Controller.cpp
+@@ -655,8 +655,12 @@ IOReturn MarvellW8897Controller::startMlanFirmware()
+         IOLockUnlock(fFirmwareLock);
+         return kIOReturnNoMemory;
+     }
++    // Surface Pro 6 exposes INTx first, followed by MSI.
++    int candidateType = 0;
++    const int irqIndex = (fPCIDevice->getInterruptType(1, &candidateType) == kIOReturnSuccess &&
++                          (candidateType & kIOInterruptTypePCIMessaged)) ? 1 : 0;
+     fMlanInterrupt = IOInterruptEventSource::interruptEventSource(
+-        this, &MarvellW8897Controller::sMlanInterrupt, fPCIDevice, 0);
++        this, &MarvellW8897Controller::sMlanInterrupt, fPCIDevice, irqIndex);
+     if (!fMlanInterrupt ||
+         fMlanWorkLoop->addEventSource(fMlanInterrupt) != kIOReturnSuccess) {
+         if (fMlanInterrupt) { fMlanInterrupt->release(); fMlanInterrupt = nullptr; }
+@@ -667,7 +671,7 @@ IOReturn MarvellW8897Controller::startMlanFirmware()
+     }
+ 
+     int interruptType = 0;
+-    if (fPCIDevice->getInterruptType(0, &interruptType) != kIOReturnSuccess) {
++    if (fPCIDevice->getInterruptType(irqIndex, &interruptType) != kIOReturnSuccess) {
+         fMlanWorkLoop->removeEventSource(fMlanInterrupt);
+         fMlanInterrupt->release();
+         fMlanInterrupt = nullptr;
+@@ -677,6 +681,8 @@ IOReturn MarvellW8897Controller::startMlanFirmware()
+         return kIOReturnError;
+     }
+     const bool msi = (interruptType & kIOInterruptTypePCIMessaged) != 0;
++    setProperty("SP6InterruptIndex", static_cast<UInt64>(irqIndex), 32);
++    setProperty("SP6MSI", msi);
+     const unsigned status = MarvellW8897MlanHost::startFirmware(fMlanContext, msi);
+     if (status != 0U && status != 1U) {
+         fPCIDevice->setBusMasterEnable(false);
+@@ -738,6 +744,17 @@ IOReturn MarvellW8897Controller::requestMlanScan(const uint8_t* ssid, uint32_t l
+     }
+ }
+ 
++IOReturn MarvellW8897Controller::wifiAction(unsigned page, unsigned char* output) {
++    if (!fFirmwareLock) return kIOReturnNotReady;
++    IOLockLock(fFirmwareLock);
++    IOReturn result=kIOReturnNotReady;
++    if (fMlanContext && fMlanInitStarted && !__atomic_load_n(&fStopping,__ATOMIC_ACQUIRE)) {
++        if (output) result=MarvellW8897MlanHost::scanPage(fMlanContext,page,output)? kIOReturnSuccess:kIOReturnError;
++        else result=MarvellW8897MlanHost::disconnect(fMlanContext)==0 ? kIOReturnSuccess:kIOReturnError;
++    }
++    IOLockUnlock(fFirmwareLock);
++    return result;
++}
+ bool MarvellW8897Controller::getMlanScanStatus(uint64_t out[4])
+ {
+     if (!out || !fFirmwareLock) return false;
+diff --git a/Contents/MacOS/MarvellW8897Controller.hpp b/Contents/MacOS/MarvellW8897Controller.hpp
+index 2485d50..0c7d941 100644
+--- a/Contents/MacOS/MarvellW8897Controller.hpp
++++ b/Contents/MacOS/MarvellW8897Controller.hpp
+@@ -74,6 +74,7 @@ public:
+     IOReturn startMlanFirmware();
+     bool getMlanCoreStatus(uint64_t out[6]);
+     IOReturn requestMlanScan(const uint8_t* ssid, uint32_t length);
++    IOReturn wifiAction(unsigned page, unsigned char* output);
+     bool getMlanScanStatus(uint64_t out[4]);
+     IOReturn requestMlanConnect(const uint8_t* ssid, uint32_t ssidLength,
+                                 const uint8_t* passphrase, uint32_t passphraseLength);
+diff --git a/Contents/MacOS/MarvellW8897MlanHost.cpp b/Contents/MacOS/MarvellW8897MlanHost.cpp
+index 02cb2d9..f6c7850 100644
+--- a/Contents/MacOS/MarvellW8897MlanHost.cpp
++++ b/Contents/MacOS/MarvellW8897MlanHost.cpp
+@@ -21,6 +21,10 @@
+ #define DEBUG_LEVEL1 1
+ extern "C" {
+ #include "mlan.h"
++#include "mlan_ioctl.h"
++#include "mlan_fw.h"
++#include "mlan_ieee.h"
++extern unsigned sp6_command, sp6_response, sp6_result, sp6_timeout;
+ }
+ 
+ namespace MarvellW8897MlanHost {
+@@ -43,6 +47,7 @@ struct Context {
+     uint32_t shuttingDown;
+     t_u32 lastEventId;
+     t_u64 eventCount;
++    unsigned interruptCalls;
+     t_u32 hwSpecStatus;
+     t_u32 initStatus;
+     t_u32 initComplete;
+@@ -62,6 +67,10 @@ struct Context {
+     t_u32 scanResultPhase;
+     t_u32 scanStatus;
+     t_u32 scanCount;
++    unsigned char rows[200][36];
++    mlan_ioctl_req stopRequest;
++    mlan_ds_bss stopData;
++    unsigned stoppingLink;
+     IOLock* connectLock;
+     mlan_ioctl_req connectRequest;
+     mlan_ds_sec_cfg connectSecurity;
+@@ -652,6 +661,24 @@ void networkCallFired(thread_call_param_t value, thread_call_param_t)
+     host->controller->mlanCoreReady(
+         host->mac, __atomic_load_n(&host->associated, __ATOMIC_ACQUIRE) != 0);
+ }
++// Caller holds scanLock. Copy only display fields, never NXP pointers.
++static void capture(Context* h) {
++    auto& r = h->scanReadData.param.scan_resp;
++    h->scanCount = 0;
++    bzero(h->rows, sizeof(h->rows));
++    if (!r.pscan_table || r.num_in_scan_table > MRVDRV_MAX_BSSID_LIST) return;
++    auto* entries = reinterpret_cast<const BSSDescriptor_t*>(r.pscan_table);
++    for (unsigned i=0; i<r.num_in_scan_table && i<200; ++i) {
++        const auto& e=entries[i];
++        if (e.ssid.ssid_len>32 || !e.ssid.ssid_len) continue;
++        auto* row=h->rows[h->scanCount++];
++        row[0]=e.ssid.ssid_len;
++        row[1]=e.channel;
++        row[2]=e.rssi < 0 && e.rssi >= -127 ? -e.rssi : (e.rssi>0 && e.rssi<=127 ? e.rssi : 0);
++        row[3]=e.privacy != Wlan802_11PrivFilterAcceptAll;
++        bcopy(e.ssid.ssid,row+4,row[0]);
++    }
++}
+ void scanReadCallFired(thread_call_param_t value, thread_call_param_t)
+ {
+     auto* host = static_cast<Context*>(value);
+@@ -681,7 +708,7 @@ void scanReadCallFired(thread_call_param_t value, thread_call_param_t)
+     IOLockLock(host->scanLock);
+     if (host->scanResultPhase == 1) {
+         if (status == MLAN_STATUS_SUCCESS)
+-            host->scanCount = host->scanReadData.param.scan_resp.num_in_scan_table;
++            capture(host);
+         else
+             host->scanStatus = static_cast<t_u32>(status);
+         host->scanResultPhase = 2;
+@@ -937,6 +964,10 @@ mlan_status completionIoctl(t_void* value, pmlan_ioctl_req request, mlan_status
+ {
+     auto* host = static_cast<Context*>(value);
+     if (!host || !request || !host->scanLock) return MLAN_STATUS_FAILURE;
++    if (request == &host->stopRequest) {
++        __atomic_store_n(&host->stoppingLink,0U,__ATOMIC_RELEASE);
++        return MLAN_STATUS_SUCCESS;
++    }
+     if (request == &host->infoRequest) {
+         IOLockLock(host->infoLock);
+         if (host->infoPhase == 1)
+@@ -958,7 +989,7 @@ mlan_status completionIoctl(t_void* value, pmlan_ioctl_req request, mlan_status
+         readResults = status == MLAN_STATUS_SUCCESS;
+     } else if (request == &host->scanReadRequest && host->scanResultPhase == 1) {
+         if (status == MLAN_STATUS_SUCCESS)
+-            host->scanCount = host->scanReadData.param.scan_resp.num_in_scan_table;
++            capture(host);
+         else
+             host->scanStatus = static_cast<t_u32>(status);
+         host->scanResultPhase = 2;
+@@ -1237,6 +1268,7 @@ unsigned startFirmware(Context* host, bool msiInterrupt)
+ bool processInterrupt(Context* host)
+ {
+     if (!host || !host->adapter || isShuttingDown(host)) return false;
++    __atomic_fetch_add(&host->interruptCalls, 1U, __ATOMIC_RELAXED);
+     if (mlan_interrupt(0xffff, host->adapter) == MLAN_STATUS_FAILURE) return false;
+     thread_call_enter(host->mainCall);
+     return true;
+@@ -1245,6 +1277,13 @@ bool processInterrupt(Context* host)
+ bool getStatus(Context* host, unsigned long long out[6])
+ {
+     if (!host || !out) return false;
++    if (host->controller) {
++        host->controller->setProperty("SP6InterruptCalls", __atomic_load_n(&host->interruptCalls, __ATOMIC_RELAXED), 32);
++        host->controller->setProperty("SP6LastCommand", __atomic_load_n(&sp6_command, __ATOMIC_RELAXED), 32);
++        host->controller->setProperty("SP6LastResponse", __atomic_load_n(&sp6_response, __ATOMIC_RELAXED), 32);
++        host->controller->setProperty("SP6ResponseResult", __atomic_load_n(&sp6_result, __ATOMIC_RELAXED), 32);
++        host->controller->setProperty("SP6TimeoutCommand", __atomic_load_n(&sp6_timeout, __ATOMIC_RELAXED), 32);
++    }
+     out[0] = host->adapter ? 1 : 0;
+     out[1] = __atomic_load_n(&host->initComplete, __ATOMIC_ACQUIRE);
+     out[2] = __atomic_load_n(&host->initStatus, __ATOMIC_ACQUIRE);
+@@ -1334,6 +1373,32 @@ unsigned requestScan(Context* host, const unsigned char* ssid, unsigned length)
+     return status == MLAN_STATUS_SUCCESS ? 0 : 3;
+ }
+ 
++bool scanPage(Context* host, unsigned page, unsigned char* output) {
++    if (!host || !output || !host->scanLock || page>=4) return false;
++    IOLockLock(host->scanLock);
++    bzero(output,1800);
++    if (host->scanResultPhase==2 && !host->scanStatus)
++        bcopy(host->rows[page*50],output,1800);
++    IOLockUnlock(host->scanLock);
++    return true;
++}
++unsigned disconnect(Context* h) {
++    if (!h || !h->adapter || isShuttingDown(h)) return 2;
++    if (!__atomic_load_n(&h->associated,__ATOMIC_ACQUIRE)) return 0;
++    if (__atomic_exchange_n(&h->stoppingLink,1U,__ATOMIC_ACQ_REL)) return 1;
++    // Keep request and payload alive through asynchronous completion.
++    bzero(&h->stopData,sizeof(h->stopData));
++    bzero(&h->stopRequest,sizeof(h->stopRequest));
++    h->stopData.sub_command=MLAN_OID_BSS_STOP;
++    h->stopRequest.req_id=MLAN_IOCTL_BSS;
++    h->stopRequest.action=MLAN_ACT_SET;
++    h->stopRequest.pbuf=reinterpret_cast<t_u8*>(&h->stopData);
++    h->stopRequest.buf_len=sizeof(h->stopData);
++    auto result=mlan_ioctl(h->adapter,&h->stopRequest);
++    if (result==MLAN_STATUS_PENDING) { thread_call_enter(h->mainCall); return 0; }
++    __atomic_store_n(&h->stoppingLink,0U,__ATOMIC_RELEASE);
++    return result==MLAN_STATUS_SUCCESS ? 0 : 3;
++}
+ bool getScanStatus(Context* host, unsigned long long out[4])
+ {
+     if (!host || !host->scanLock || !out) return false;
+diff --git a/Contents/MacOS/MarvellW8897MlanHost.hpp b/Contents/MacOS/MarvellW8897MlanHost.hpp
+index aed4ec2..c202818 100644
+--- a/Contents/MacOS/MarvellW8897MlanHost.hpp
++++ b/Contents/MacOS/MarvellW8897MlanHost.hpp
+@@ -22,6 +22,8 @@ bool getStatus(Context* context, unsigned long long out[6]);
+ bool sendEthernetFrame(Context* context, const unsigned char* bytes, unsigned length);
+ // A scan is asynchronous; getScanStatus reports phase, MLAN completion, and
+ // the number of BSS entries obtained from a separate persistent GET request.
++bool scanPage(Context*, unsigned page, unsigned char* output);
++unsigned disconnect(Context*);
+ unsigned requestScan(Context* context, const unsigned char* ssid, unsigned length);
+ bool getScanStatus(Context* context, unsigned long long out[4]);
+ // Manual open or WPA2-PSK/CCMP association, using the 8897 embedded supplicant.
+diff --git a/Contents/MacOS/MarvellW8897UserClient.cpp b/Contents/MacOS/MarvellW8897UserClient.cpp
+index e9af3b5..89c1205 100644
+--- a/Contents/MacOS/MarvellW8897UserClient.cpp
++++ b/Contents/MacOS/MarvellW8897UserClient.cpp
+@@ -104,7 +104,7 @@ static const IOExternalMethodDispatch gDispatchTable[kMarvellMethodCount] = {
+         6,
+         0
+     },
+-    { // asynchronous MLAN scan request, root only
++    { // asynchronous MLAN scan request, local foreground or root
+         (IOExternalMethodAction)&MarvellW8897UserClient::sRequestMlanScan,
+         0,
+         36,
+@@ -118,7 +118,7 @@ static const IOExternalMethodDispatch gDispatchTable[kMarvellMethodCount] = {
+         4,
+         0
+     },
+-    { // manual open or WPA2-PSK association, root only
++    { // manual open or WPA2-PSK association, local foreground or root
+         (IOExternalMethodAction)&MarvellW8897UserClient::sRequestMlanConnect,
+         0,
+         104,
+@@ -131,9 +131,25 @@ static const IOExternalMethodDispatch gDispatchTable[kMarvellMethodCount] = {
+         0,
+         4,
+         0
+-    }
++    },
++    { (IOExternalMethodAction)&MarvellW8897UserClient::wifiStop,0,0,0,0 },
++    { (IOExternalMethodAction)&MarvellW8897UserClient::wifiPage,1,0,0,1800 }
+ };
+ 
++bool MarvellW8897UserClient::wifiAllowed() {
++    return current_task()==fTask && (clientHasPrivilege(fTask,kIOClientPrivilegeAdministrator)==kIOReturnSuccess ||
++      (clientHasPrivilege(fTask,kIOClientPrivilegeLocalUser)==kIOReturnSuccess &&
++       clientHasPrivilege(fTask,kIOClientPrivilegeForeground)==kIOReturnSuccess));
++}
++IOReturn MarvellW8897UserClient::wifiStop(MarvellW8897UserClient* t,void*,IOExternalMethodArguments*) {
++    if (!t->wifiAllowed()) return kIOReturnNotPrivileged;
++    return t->fOwner->wifiAction(0,nullptr);
++}
++IOReturn MarvellW8897UserClient::wifiPage(MarvellW8897UserClient* t,void*,IOExternalMethodArguments* a) {
++    if (!t->wifiAllowed()) return kIOReturnNotPrivileged;
++    if (!a->structureOutput || a->structureOutputSize!=1800 || a->scalarInput[0]>=4) return kIOReturnBadArgument;
++    return t->fOwner->wifiAction(a->scalarInput[0],static_cast<unsigned char*>(a->structureOutput));
++}
+ bool MarvellW8897UserClient::initWithTask(task_t owningTask,
+                                           void* securityID,
+                                           UInt32 type,
+@@ -380,7 +396,7 @@ IOReturn MarvellW8897UserClient::sGetMlanCoreStatus(MarvellW8897UserClient* targ
+ IOReturn MarvellW8897UserClient::sRequestMlanScan(MarvellW8897UserClient* target,
+                                                   void*, IOExternalMethodArguments* args)
+ {
+-    if (clientHasPrivilege(target->fTask, kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
++    if (!target->wifiAllowed())
+         return kIOReturnNotPrivileged;
+     if (!args->structureInput || args->structureInputSize != 36)
+         return kIOReturnBadArgument;
+@@ -404,7 +420,7 @@ IOReturn MarvellW8897UserClient::sGetMlanScanStatus(MarvellW8897UserClient* targ
+ IOReturn MarvellW8897UserClient::sRequestMlanConnect(MarvellW8897UserClient* target,
+                                                      void*, IOExternalMethodArguments* args)
+ {
+-    if (clientHasPrivilege(target->fTask, kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
++    if (!target->wifiAllowed())
+         return kIOReturnNotPrivileged;
+     if (!args->structureInput || args->structureInputSize != 104)
+         return kIOReturnBadArgument;
+diff --git a/Contents/MacOS/MarvellW8897UserClient.hpp b/Contents/MacOS/MarvellW8897UserClient.hpp
+index 8a0c4a7..98785dc 100644
+--- a/Contents/MacOS/MarvellW8897UserClient.hpp
++++ b/Contents/MacOS/MarvellW8897UserClient.hpp
+@@ -30,6 +30,7 @@ enum {
+     kMarvellMethodGetMlanScanStatus = 14,
+     kMarvellMethodRequestMlanConnect = 15,
+     kMarvellMethodGetMlanConnectStatus = 16,
++    kWifiStop=17, kWifiPage=18,
+     kMarvellMethodCount
+ };
+ 
+@@ -104,6 +105,9 @@ public:
+     static IOReturn sRequestMlanConnect(MarvellW8897UserClient* target,
+                                         void* ref,
+                                         IOExternalMethodArguments* args);
++    bool wifiAllowed();
++    static IOReturn wifiStop(MarvellW8897UserClient*,void*,IOExternalMethodArguments*);
++    static IOReturn wifiPage(MarvellW8897UserClient*,void*,IOExternalMethodArguments*);
+     static IOReturn sGetMlanConnectStatus(MarvellW8897UserClient* target,
+                                           void* ref,
+                                           IOExternalMethodArguments* args);
