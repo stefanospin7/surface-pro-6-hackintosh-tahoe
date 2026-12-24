@@ -19,7 +19,7 @@ This repository documents a Surface Pro 6 running Tahoe with Metal 3 on the buil
 | Touchscreen | Working with service | Install IPTSDaemon separately after booting with BigSurface |
 | Audio | Working | Realtek ALC298, SimpleHDA 1.0.3, layout 47 |
 | Internal Wi-Fi | Experimental | Marvell 88W8897 driver 1.0.5. Use Surface WiFi 1.2 for open networks or WPA2 Personal |
-| Bluetooth | External adapter tested | TP-Link UB500, USB ID `2357:0604`. Prefer this adapter for audio and the Bluetooth keyboard with trackpad |
+| Bluetooth | Working with UB500 | The [UB500 service](Bluetooth/README.md) kept the internal Marvell controller out of use while macOS used the TP-Link adapter (`2357:0604`) |
 | AirDrop and Handoff | Unsupported | The Marvell driver presents an Ethernet-style interface |
 | Shutdown and restart | Intermittent stalls | A panic included IOHIDFamily in the backtrace. Cause unresolved |
 

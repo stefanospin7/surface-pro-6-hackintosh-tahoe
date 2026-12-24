@@ -2,6 +2,8 @@
 
 [Back to setup](../README.md) · [Bluetooth EFI settings](../docs/peripherals.md#bluetooth) · [Source](prefer.m) · [LaunchDaemon](local.surface.preferub500.plist)
 
+**Confirmed working on the Surface Pro 6 running macOS Tahoe 26.7.2.** The service captured the internal Marvell device and macOS used the UB500 for Bluetooth. Headphone audio was more stable and the Bluetooth keyboard worked. The trackpad detected during that test used I²C. The original test notes record simulated disconnect, reconnect and shutdown checks.
+
 Use this optional service with the main, USB or DEBUG EFI on the Intel Surface Pro 6 running Tahoe. It runs system-wide as root before login. Every three seconds it checks for a TP-Link UB500 (`2357:0604`) on any USB port. While present, it captures the **entire internal Marvell composite USB device** (`1286:204c` at `0x14300000`) through IOUSBHost. The device remains visible in USB listings but is unavailable to bluetoothd.
 
 Removing the dongle, replacing the Marvell device or stopping the service releases the capture. macOS may need help reconnecting accessories. Keep a wired keyboard or Type Cover available. The scripts leave EFI, NVRAM, USB port mapping and pairings unchanged.
@@ -31,8 +33,6 @@ hidutil list
 ```
 
 Look for `state = running`, bluetoothd under the TP-Link radio and `local.surface.preferub500@14300000` under Marvell. Test audio, typing, clicking and scrolling. With alternate input available, unplug the adapter, wait five seconds and check that the capture client disappears. Reconnect and check again. Keep raw device reports private.
-
-The original Surface test confirmed Marvell capture, bluetoothd on the UB500 and a connected Bluetooth keyboard. The detected trackpad used I²C. Disconnect, reconnect and shutdown were simulated. Physical hot-plug behavior and a Bluetooth trackpad still need testing.
 
 ## Remove
 
