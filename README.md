@@ -29,7 +29,7 @@ Sleep and wake, cameras, pen input, battery reporting, external displays and Qui
 
 The main, USB and DEBUG profiles include dual-band Wi-Fi with a preference for strong 5 GHz access points. [Surface WiFi 1.2](docs/peripherals.md#internal-wi-fi) shows the active network, band and channel. Update the app and EFI together. The USB picker waits for your selection. Internal boot remains automatic.
 
-For Bluetooth, plug the **TP-Link UB500** in before boot. The internal Marvell controller caused audio dropouts on the reference Surface. We recommend keeping it out of use while the UB500 is connected. The EFI sets USB transport and preserves the BigSurface keyboard and trackpad fix. **EFI alone cannot exclude the Marvell controller.** [Check the active controller](docs/peripherals.md#bluetooth) before pairing.
+For Bluetooth, plug the **TP-Link UB500** in before boot. The internal Marvell controller caused audio dropouts on the reference Surface. We recommend keeping it out of use while the UB500 is connected. The EFI sets USB transport and preserves the BigSurface keyboard and trackpad fix. [Install the optional UB500 service](Bluetooth/README.md) to reserve the internal Marvell USB device while the dongle is connected. The service runs as root and releases the device when you unplug the UB500. EFI alone cannot do this. Keep an alternative input device handy when switching radios.
 
 ## First boot
 

@@ -1,5 +1,12 @@
 dc696f78f17e01483f5c037e0a4c3a1df615192494b91d9894eb39de73fdde58  ./.github/ISSUE_TEMPLATE/boot.md
-6e3e7914d77acd278dc1399096343151d2c384f5c53b65317b95b21cc36b5d91  ./.gitignore
+d578b11ffc6d0de97e4098f75ee8fb89aa4ac8eacecd4b3f2f55a690fd13badc  ./.gitignore
+15b9f4b22857442a4f7462868889eb4c267dd7989f1c0ee035c757eb0d6533ff  ./Bluetooth/Compila.command
+4932ceb76d278c1420c556d49136b6d222e41bf1aaa953006cb724150e31b8ba  ./Bluetooth/Installa.command
+a5c3d2fbae2d112ca748f476e94d1a8ac0ffe8146a24593e93616c727c1e36c9  ./Bluetooth/README.md
+000e3cde9160189754fd7f34bd20016def59cb25911ad51d4facbc2d3c74d1ac  ./Bluetooth/Rimuovi.command
+305b0ed167df04cfaa630240d18cf51d0850db800dc88fee5d3bb715145359ac  ./Bluetooth/local.surface.preferub500.plist
+e019cf96bbfd3dec6f74186b2ae51d5a57e3c78610a1ce432c0bcc3d5a491363  ./Bluetooth/prefer
+62049752856c928d3da87f0824787380f907be4215b6d99a4eb10971cc3f812e  ./Bluetooth/prefer.m
 d0163dfbe5d2ea46aececd7d7349acfa5b75dfed2993e8489816f3dda71914c8  ./EFI/BOOT/BOOTx64.efi
 5c7314840b9b434b5bc2e7cadb8a7131e6cef7c23de1b55cc186ebd03f67584d  ./EFI/OC/ACPI/SSDT-EC-USBX.aml
 9b47a43a39de49afe6b0708fa7e0b80f06f403ead9d0b1f17158ce5f3c2cc970  ./EFI/OC/ACPI/SSDT-PLUG.aml
@@ -63,7 +70,7 @@ b2bba866e7b4d427b0133f9d557d8c2cd96769772f5f8788d1e9eb2b948091c0  ./Licenses/Sim
 e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b  ./Licenses/SimpleHDA/xnu-APPLE_LICENSE
 5bceff635b9952d36af4e784ee02158cdddb6001584439cbd8a3520eb46a28e8  ./Licenses/VirtualSMC.txt
 8f99f6082ccc808df2ece79446108bfd5c0c04da9ba81c5463568ced862a0b05  ./Licenses/WhateverGreen.txt
-9894c185e26d4d70b7c3782589f224346b6b6f4a2e5b4870406044b9d35dece7  ./README.md
+350810c729c66185169cf47ae02aa7b3da044b04a7d55f931b2ef1e2ed030f33  ./README.md
 f242d3d18355972de4e3deafdc042bcef115955755999778af91898644bf67cd  ./Source/App/Radio.swift
 3007f03cbf64e48670019d30c0828fb1d6dbd4926aeff6e6a8a03c05c4e741da  ./Source/App/build.sh
 ad3edcef067588e80a257604e1f6730b8a4ca5ec95a43a4de041a46b1da3f41c  ./Source/App/check.swift
@@ -1520,5 +1527,5 @@ a550e20790cd376858fc8e6373fc01a69aa5a401bd9a29dc92c0182d7bc31ba6  ./WiFi/Install
 6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b  ./WiFi/Surface WiFi.app/Contents/_CodeSignature/CodeResources
 f86d767fa29e08dd87f88d2322874b5597536efe2b77fbac29d1ce9440ca5ff8  ./WiFi/local.surface.wifi.plist
 fbc586a06eb517a4b23c018c214441c66165c7b20475d8700f51b6f320445e16  ./docs/hardware.md
-2bd79d7e58dbed20e4ebc2d428fbff07dbb74738b4b08e89c06be79e96eeef6d  ./docs/peripherals.md
+485846e09d203de0fd0df16badd49cb43dc64ab9d3b05503499ca92b8bbffbec  ./docs/peripherals.md
 30d7d2f7731e076c5913e3c5fd7f1de80656b9ad4822feefc7a0888fa3603ee4  ./docs/sources.md
