@@ -16,6 +16,28 @@ for efi in templates:
     for key, value in expected.items():
         if generic.get(key) != value:
             raise SystemExit(f"Do not publish {efi.relative_to(root)}. Check {key}.")
+    if "Pre-Bluetooth" not in efi.parts:
+        boot = cfg["Misc"]["Boot"]
+        usb = efi == root / "Variants/USB/EFI"
+        if boot["ShowPicker"] != usb or (usb and boot["Timeout"] != 0):
+            raise SystemExit(f"Unexpected picker settings in {efi}")
+        enabled = [item["BundlePath"] for item in cfg["Kernel"]["Add"] if item["Enabled"]]
+        versions = {"MarvellW8897Kext": "1.0.5", "BlueToolFixup": "2.7.2",
+                    "RTLBluetoothFirmware": "1.2.0"}
+        for name, version in versions.items():
+            bundle = name + ".kext"
+            info = oc / "Kexts" / bundle / "Contents/Info.plist"
+            if (enabled.index("Lilu.kext") >= enabled.index(bundle) or
+                    plistlib.loads(info.read_bytes())["CFBundleVersion"] != version):
+                raise SystemExit(f"Check {name} in {efi}")
+        guid = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
+        add = cfg["NVRAM"]["Add"][guid]
+        if not {"-btlfxboardid", "bt-transport-override=0"} <= set(add["boot-args"].split()):
+            raise SystemExit(f"Check Bluetooth boot arguments in {efi}")
+        for key, size in (("bluetoothExternalDongleFailed", 1),
+                          ("bluetoothInternalControllerInfo", 14)):
+            if key not in cfg["NVRAM"]["Delete"][guid] or add.get(key) != bytes(size):
+                raise SystemExit(f"Check {key} in {efi}")
     paths = [efi / "BOOT/BOOTx64.efi", oc / "OpenCore.efi"]
     for section, key, folder in (("ACPI", "Add", "ACPI"),
                                  ("UEFI", "Drivers", "Drivers"),

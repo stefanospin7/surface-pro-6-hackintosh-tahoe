@@ -619,7 +619,7 @@
 				Rg==
 				</data>
 				<key>boot-args</key>
-				<string>revpatch=sbvmm -btlfxboardid</string>
+				<string>revpatch=sbvmm -btlfxboardid bt-transport-override=0</string>
 				<key>csr-active-config</key>
 				<data>
 				AAAAAA==

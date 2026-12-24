@@ -2,9 +2,9 @@
 
 **macOS 26.7.2 (25G332) · OpenCore 1.0.8 · Intel Core i5-8250U · model 1796**
 
-This repository documents a Surface Pro 6 running Tahoe with Metal 3 on the built-in display, Type Cover gestures, touch input, audio and experimental Wi-Fi on the original Marvell card. It includes the OpenCore profiles, a menu bar app for Wi-Fi and the driver patches used on the reference machine.
+This repository documents a Surface Pro 6 running Tahoe with Metal 3 on the built-in display, Type Cover gestures, touch input, audio and experimental Wi-Fi on the original Marvell card. It includes the OpenCore profiles, a menu bar app for Wi-Fi and the driver sources used on the reference machine.
 
-**[Start with the USB profile](Variants/USB/EFI) · [Hardware and test notes](docs/hardware.md) · [Wi-Fi and touch](docs/peripherals.md) · [Sources and credits](docs/sources.md)**
+**[Start with the USB profile](Variants/USB/EFI) · [Hardware and test notes](docs/hardware.md) · [Wi-Fi, Bluetooth and touch](docs/peripherals.md) · [Sources and credits](docs/sources.md)**
 
 > [!WARNING]
 > All four configurations contain placeholder identities. Personalize a separate copy before booting. Keep a working recovery USB and back up your data. Shutdown and restart can hang on this machine. Save your work first.
@@ -18,18 +18,24 @@ This repository documents a Surface Pro 6 running Tahoe with Metal 3 on the buil
 | Type Cover | Working | Keyboard, touchpad and gestures with BigSurface |
 | Touchscreen | Working with service | Install IPTSDaemon separately after booting with BigSurface |
 | Audio | Working | Realtek ALC298, SimpleHDA 1.0.3, layout 47 |
-| Internal Wi-Fi | Experimental | Marvell 88W8897. Use Surface WiFi for open networks or WPA2 Personal |
-| Bluetooth | External adapter tested | TP-Link UB500, USB ID `2357:0604`. Internal Marvell Bluetooth remains unsupported here |
+| Internal Wi-Fi | Experimental | Marvell 88W8897 driver 1.0.5. Use Surface WiFi 1.2 for open networks or WPA2 Personal |
+| Bluetooth | External adapter tested | TP-Link UB500, USB ID `2357:0604`. Prefer this adapter for audio and the Bluetooth keyboard with trackpad |
 | AirDrop and Handoff | Unsupported | The Marvell driver presents an Ethernet-style interface |
 | Shutdown and restart | Intermittent stalls | A panic included IOHIDFamily in the backtrace. Cause unresolved |
 
 Sleep and wake, cameras, pen input, battery reporting, external displays and Quick Sync remain unverified in this release. Results apply to the i5 configuration above. Other models and OS builds need independent testing.
 
+## Wi-Fi and Bluetooth update
+
+The main, USB and DEBUG profiles include dual-band Wi-Fi with a preference for strong 5 GHz access points. [Surface WiFi 1.2](docs/peripherals.md#internal-wi-fi) shows the active network, band and channel. Update the app and EFI together. The USB picker waits for your selection. Internal boot remains automatic.
+
+For Bluetooth, plug the **TP-Link UB500** in before boot. The internal Marvell controller caused audio dropouts on the reference Surface. We recommend keeping it out of use while the UB500 is connected. The EFI sets USB transport and preserves the BigSurface keyboard and trackpad fix. **EFI alone cannot exclude the Marvell controller.** [Check the active controller](docs/peripherals.md#bluetooth) before pairing.
+
 ## First boot
 
 You need a separate macOS installer or an existing installation. This repository contains boot files and optional utilities. No Apple installer or recovery image is included.
 
-1. Download the ZIP from **Releases** or clone the repository. On macOS, run `shasum -a 256 -c SHA256SUMS.txt` from its root **before editing anything**. Review the scripts before running them.
+1. Download the [current main branch ZIP](https://github.com/stefanospin7/surface-pro-6-hackintosh-tahoe/archive/refs/heads/main.zip) or clone the repository. On macOS, run `shasum -a 256 -c SHA256SUMS.txt` from its root **before editing anything**. Review the scripts before running them.
 2. Copy [Variants/USB/EFI](Variants/USB/EFI) to a separate FAT32 USB boot volume. Back up any existing EFI first. The resulting path must be `EFI/BOOT/BOOTx64.efi`. Avoid a nested `EFI/EFI` folder.
 3. Edit **the copy on the USB** at `EFI/OC/config.plist` using a plist editor. Follow [Dortania’s SMBIOS guide](https://dortania.github.io/OpenCore-Install-Guide/extras/smbios-support.html) to generate your own MacBookPro16,2 identity. Use the same values across profiles for this machine. Keep them private.
 

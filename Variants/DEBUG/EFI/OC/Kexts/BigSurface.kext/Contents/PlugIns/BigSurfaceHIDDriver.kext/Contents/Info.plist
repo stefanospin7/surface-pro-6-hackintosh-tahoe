@@ -611,6 +611,45 @@
 			<key>IOProviderClass</key>
 			<string>VoodooI2CDeviceNub</string>
 		</dict>
+		<key>Bluetooth Keyboard with Precision Touchpad</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>com.xavier.BigSurfaceHIDDriver</string>
+			<key>DeviceUsagePairs</key>
+			<array>
+				<dict>
+					<key>DeviceUsage</key>
+					<integer>5</integer>
+					<key>DeviceUsagePage</key>
+					<integer>13</integer>
+				</dict>
+			</array>
+			<key>IOClass</key>
+			<string>SurfaceTypeCoverHIDEventDriver</string>
+			<key>IOProbeScore</key>
+			<integer>500</integer>
+			<key>IOPropertyMatch</key>
+			<dict>
+				<key>Transport</key>
+				<string>Bluetooth</string>
+				<key>Product</key>
+				<string>Bluetooth Keyboard</string>
+				<key>VendorID</key>
+				<integer>2652</integer>
+				<key>ProductID</key>
+				<integer>0</integer>
+				<key>PrimaryUsage</key>
+				<integer>6</integer>
+			</dict>
+			<key>IOProviderClass</key>
+			<string>IOHIDInterface</string>
+			<key>ProcessBluetoothMouseStopsTrackpad</key>
+			<false/>
+			<key>ProcessUSBMouseStopsTrackpad</key>
+			<false/>
+			<key>QuietTimeAfterTyping</key>
+			<integer>400</integer>
+		</dict>
 	</dict>
 	<key>LSMinimumSystemVersion</key>
 	<string>10.12</string>

@@ -8,7 +8,7 @@ cat > "$out/module.c" <<'END'
 #include <mach/kmod.h>
 extern kmod_start_func_t _start, MarvellW8897_start;
 extern kmod_stop_func_t _stop, MarvellW8897_stop;
-KMOD_EXPLICIT_DECL(brainworks.driver.MarvellW8897, "1.0.2", _start, _stop)
+KMOD_EXPLICIT_DECL(brainworks.driver.MarvellW8897, "1.0.5", _start, _stop)
 __private_extern__ kmod_start_func_t *_realmain = MarvellW8897_start;
 __private_extern__ kmod_stop_func_t *_antimain = MarvellW8897_stop;
 __private_extern__ int _kext_apple_cc = __APPLE_CC__;

@@ -12,19 +12,27 @@ The EFI trees are snapshots with the four machine identity fields replaced. Keep
 | Audio | [SimpleHDA 1.0.3](https://github.com/laobamac/SimpleHDA/releases/tag/v1.0.3), [AppleALC 1.9.8](https://github.com/acidanthera/AppleALC/releases/tag/1.9.8) inactive |
 | Surface hardware | [BigSurface 6.5](https://github.com/Xiashangning/BigSurface/releases/tag/v6.5) reports bundle 1.1.0. [IPTSDaemon 1.4](https://github.com/Xiashangning/IPTSDaemon/releases/tag/v1.4) uses local library paths and an ad hoc signature |
 | Bluetooth | [BrcmPatchRAM 2.7.2](https://github.com/acidanthera/BrcmPatchRAM/releases/tag/2.7.2) for BlueToolFixup, [RTLBluetoothFirmware v1.0.0](https://github.com/bennetzakaria/RTLBluetoothFirmware/releases/tag/v1.0.0) reports bundle 1.2.0 |
-| Wi-Fi | [MarvellW8897 upstream](https://github.com/samjay22/MarvellW8897/tree/18c4ea50b2f759e08668e491bc1dc0b44eb89007), [local patches](../Source/Driver), [firmware notice](../Licenses/Marvell/Marvell-Firmware-LICENCE). Marvell firmware is for Marvell silicon only |
+| Wi-Fi | [MarvellW8897 upstream](https://github.com/samjay22/MarvellW8897/tree/18c4ea50b2f759e08668e491bc1dc0b44eb89007), [driver sources](../Source/Driver), [firmware notice](../Licenses/Marvell/Marvell-Firmware-LICENCE). Marvell firmware is for Marvell silicon only |
 
 ## Surface WiFi
 
-The bundled Intel app was rebuilt with English menu strings. The source project uses Swift, IOKit and Keychain. From [Source/App](../Source/App) on macOS with a Tahoe SDK, run `bash build.sh`. The output is an ad hoc signed x86_64 app in that directory. To install your build, place it in the WiFi folder in place of the packaged app before running the installer. Keep local builds outside commits.
+The bundled Intel app is version 1.2 with Italian menus. The source project uses Swift, IOKit and Keychain. From [Source/App](../Source/App) on macOS with a Tahoe SDK, run `bash build.sh`. The output is an ad hoc signed app for the build machine’s architecture in that directory. To install your build, place it in the WiFi folder in place of the packaged app before running the installer. Keep local builds outside commits.
 
 ## Experimental Marvell driver
 
-The first build stalled during MLAN initialization. Preferring the PCI messaged interrupt at index 1 when present, with index 0 as fallback, allowed initialization. Version 1.0.2 introduced paged scan results and disconnect support. The current profiles include the 1.0.3 bundle.
+The first build stalled during MLAN initialization. Preferring the PCI messaged interrupt at index 1 when present, with index 0 as fallback, allowed initialization. Version 1.0.2 introduced paged scan results and disconnect support. Version 1.0.5 restores the firmware capability mask and dual-band selection. It disables transmit A-MSDU to avoid an allocation under a spinlock that caused a panic in 1.0.4. Receive aggregation and A-MPDU remain enabled.
 
-For development, check out the pinned upstream revision above and initialize its submodules. Apply [driver.patch](../Source/Driver/driver.patch) at the root and [mlan.patch](../Source/Driver/mlan.patch) inside nxp-mwifiex. The historical driver-1.0.2.patch is an alternative, not a second patch to apply on top. Place build_local.sh under scripts and build-sp6.sh at the root. Run both with Bash in that order from a clean checkout with MacKernelSDK and the referenced toolchain.
+[Source/Driver](../Source/Driver) includes the modified Marvell driver, [NXP MLAN](https://github.com/nxp-imx/mwifiex/tree/2e481212d262758cbd4d0fc7ea95a2ad5f704bc3), [MacKernelSDK headers](https://github.com/acidanthera/MacKernelSDK/tree/3f750085caa17ec3a7880f11c11bf4f48cd6a164), firmware and notices. The 1.0.2 patch is historical. Build the current version from a clean checkout with macOS Command Line Tools and Python 3.
 
-These are development scripts from the reference build. The module declaration in build-sp6.sh still says 1.0.2 while the current bundle reports 1.0.3. Check version metadata and the SDK target before packaging. Reproducing the driver binary byte for byte has not been verified. No driver build is required to use the EFI.
+```sh
+cd Source/Driver
+export DEVELOPER_DIR="$(xcode-select -p)"
+python3 scripts/generate_embedded_firmware.py
+bash scripts/build_local_sp6.sh
+bash build-sp6.sh
+```
+
+The output is `build/sp6/MarvellW8897Kext`. The EFI already includes a prebuilt driver.
 
 ## Checking a contribution
 

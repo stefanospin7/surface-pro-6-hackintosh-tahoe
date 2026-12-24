@@ -13,3 +13,5 @@ SysReport/
 *.local.plist
 private/
 Source/App/*.app/
+Source/Driver/build/
+Source/Driver/firmware/pcie8897_uapsta.inc

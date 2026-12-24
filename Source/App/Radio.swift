@@ -5,21 +5,28 @@ import Security
 struct Network {
     let name:String, locked:Bool, channel:Int, strength:Int
     var id:String { Data(name.utf8).base64EncodedString() + (locked ? ".WPA2" : ".open") }
+    var band:String {channel==0 ? "" : channel>14 ? "5 GHz":"2,4 GHz"}
+    var details:String {channel==0 ? "" : " · "+band+" · ch. "+String(channel)}
     var display:String { name.components(separatedBy:.controlCharacters).joined(separator:" ") }
-    static func decode(_ data:[UInt8]) -> [Network] {
+    static func decode(_ data:[UInt8],byBand:Bool=false) -> [Network] {
         var unique = [String:Network]()
         for i in stride(from:0,to:data.count,by:36) where i+36 <= data.count {
             let count=Int(data[i])
             guard (1...32).contains(count), let name=String(bytes:data[(i+4)..<(i+4+count)],encoding:.utf8) else { continue }
             let n=Network(name:name,locked:data[i+3] != 0,channel:Int(data[i+1]),strength:Int(data[i+2]))
-            if let old=unique[n.id],old.strength>0 && (n.strength==0 || old.strength<=n.strength) {continue}
-            unique[n.id]=n
+            let group=n.id+(byBand ? n.band:"")
+            if let old=unique[group],old.strength>0 && (n.strength==0 || old.strength<=n.strength) {continue}
+            unique[group]=n
         }
         return unique.values.sorted { ($0.strength==0 ? 255:$0.strength,$0.name)<($1.strength==0 ? 255:$1.strength,$1.name) }
     }
 }
 
 final class Radio {
+    func connectedNetwork() -> Network? {
+        guard let row=page(4) else {return nil}
+        return Network.decode(row).first
+    }
     var port:io_connect_t=0
     var service:io_service_t=0
     var iface:String? {
